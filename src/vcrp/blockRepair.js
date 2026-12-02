@@ -12,9 +12,9 @@
 // a blank reply. Off in the BLOCKS tab.
 //
 // Which blocks a reply had to write: every block in the stack that is written every turn.
-// Pura's trackers that carry their state (written only when something changes) are not
-// among them, nor the Notebook_Update (left out when nothing changed); the Notebook itself is,
-// on the turn that writes it.
+// Pura's trackers that carry their state (written only when something changes) or are
+// optional (Level-Up, Skill-Check Choices) are not among them, nor the Notebook_Update (left
+// out when nothing changed); the Notebook itself is, on the turn that writes it.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { getContext, generateQuietPrompt, isGenerating, saveChat, updateMessageBlock } from "../st.js";
@@ -26,6 +26,7 @@ import {
 } from "../core/activeRequests.js";
 import { meguminActiveBlocks } from "../features/blocks/registry.js";
 import { blankReplyKind } from "./blankReply.js";
+import { outOfCharacterOnly } from "./storyReplies.js";
 import { usesCaretWords, stripCarets } from "../engine/caretWords.js";
 import { customBlockDueNow } from "./customDue.js";
 import { memorySummaryRunning } from "./memory/summarize.js";
@@ -68,7 +69,8 @@ export function requiredBlocks(chat) {
     let routed = new Set();
     try { routed = helperRoutedIdSet(); } catch (e) { routed = new Set(); }
     const out = active
-        .filter(b => b && b.tag && !b.transient && !b.slot && !b.lead && !b.carry && b.group !== "notebook" && (b.builtin || customBlockDueNow(b)) && !routed.has(b.id))
+        // A block written on some turns only (Pura's Level-Up, Skill-Check Choices: `optional`) is never missing.
+        .filter(b => b && b.tag && !b.transient && !b.slot && !b.lead && !b.carry && !b.optional && b.group !== "notebook" && (b.builtin || customBlockDueNow(b)) && !routed.has(b.id))
         .map(b => ({ tag: b.tag, label: b.label || b.tag }));
     // The Notebook, on the turn that writes it (the setup); its updates are optional.
     try {
@@ -108,7 +110,8 @@ export function envelopeIn(raw) {
 
 // The blocks inside an envelope, its own <Blocks> wrapper taken off first (it would match as one block).
 const inside = env => String(env).replace(/^\s*<Blocks\b[^>]*>/i, "").replace(/<\/Blocks\s*>\s*$/i, "");
-const innerBlocks = env => [...inside(env).matchAll(/<([A-Z][A-Za-z_]*)\b[^>]*>[\s\S]*?<\/\1\s*>/g)].map(m => ({ tag: m[1], text: m[0] }));
+// Any tag a block may have: a custom block's may start lowercase or hold digits (customBlocks.js).
+const innerBlocks = env => [...inside(env).matchAll(/<([A-Za-z][\w-]*)\b[^>]*>[\s\S]*?<\/\1\s*>/g)].map(m => ({ tag: m[1], text: m[0] }));
 
 /**
  * The reply with the answered blocks in it: an envelope it lacked (or stopped inside) is
@@ -162,6 +165,7 @@ export async function repairBlocksNow(id) {
     if (!blockRepairOn()) return { status: "off" };
     if (msg.extra && msg.extra.vcrp_blocks_repair) return { status: "asked", reason: "already asked for this reply" };   // once per reply
     if (blankReplyKind(msg.mes)) return { status: "blank" };
+    if (outOfCharacterOnly(msg.mes)) return { status: "whole", reason: "an out-of-character answer has no blocks" };
     const need = missingBlocks(msg.mes, requiredBlocks(vcrpWithoutSwipedReply(chat)));
     if (!need) return { status: "whole" };
     if (busy()) return { status: "busy" };
@@ -226,6 +230,7 @@ export function vcrpBlockRepairOnReply(messageId, type) {
     if (type === "swipe" && msg.extra) delete msg.extra.vcrp_blocks_repair;
     if (msg.extra && msg.extra.vcrp_blocks_repair) return;   // once per reply
     if (blankReplyKind(msg.mes)) return;
+    if (outOfCharacterOnly(msg.mes)) return;   // a question back or a refusal is not a turn of the story
     if (!missingBlocks(msg.mes, requiredBlocks(vcrpWithoutSwipedReply(chat)))) return;
     const identity = meguminActiveDataIdentity();
     let waited = 0;

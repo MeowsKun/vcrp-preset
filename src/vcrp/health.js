@@ -108,15 +108,20 @@ export function vcrpHealthCheck() {
     const det = vcrpDetectPrefill();
     const mode = vcrpPrefillMode();
     const modelLabel = `${source || "unknown source"}${model ? ` · ${model}` : ""}`;
-    if (slot && !slot.enabled && vcrpShouldPrefill()) {
+    // Pura's engines think Pura's way and send no CoT prefill (vcrp/pura/index.js), whatever
+    // the setting: the slot and the setting are said nothing about.
+    let pura = false;
+    try { pura = isPuraEngine(activeEngine()); } catch (e) { pura = false; }
+    if (slot && !slot.enabled && vcrpShouldPrefill() && !pura) {
         add("warn", "The CoT prefill slot is off in the preset",
             `VCRP would prefill for ${modelLabel}, but the preset's "CoT Prefill" slot is disabled. Turn it on in the preset's prompt list, or set CoT Prefill to "Always off" below.`);
     }
     add("info", `Model: ${modelLabel}`,
-        mode === "auto" ? `CoT prefill: Auto → ${det.prefill ? "prefilling" : "not prefilling"} (${det.reason}).` : `CoT prefill: ${mode === "on" ? "Always on" : "Always off"}.`);
+        pura ? "CoT prefill: none with a Pura engine (Pura opens its own <think> block), whatever the setting."
+            : mode === "auto" ? `CoT prefill: Auto → ${det.prefill ? "prefilling" : "not prefilling"} (${det.reason}).` : `CoT prefill: ${mode === "on" ? "Always on" : "Always off"}.`);
     // "Always on" for a model that refuses a prefill: the request ends on the model's own turn,
     // which such a model answers with an error or with nothing.
-    if (mode === "on" && /rejects/.test(det.reason) && (!slot || slot.enabled)) {
+    if (mode === "on" && /rejects/.test(det.reason) && (!slot || slot.enabled) && !pura) {
         add("warn", "CoT Prefill is set to Always on, and this model refuses a prefill",
             `${modelLabel}: ${det.reason}. With the prefill forced on, every story request ends on the model's own turn, and a model that refuses that fails the request or sends back nothing. Set CoT Prefill to Auto (below): Auto leaves it out for the models that refuse it.`);
     }
@@ -181,6 +186,9 @@ export function vcrpHealthCheck() {
     if (originalEngine && vcrpBanList && !isV11Engine(activeEngine())) {   // V11 has a note of its own below
         add("info", "Megumin Original engine on the VCRP preset",
             "The preset's ban list and final reminder are VCRP's, dash rules included. For Megumin's writing all the way through, select \"VCRP V10 Megumin Original\" in AI Response Configuration.");
+    } else if (!originalEngine && originalBanList && pura) {
+        add("info", "Pura engine on the Megumin Original preset",
+            "It works, but the ban list and final reminder around Pura's text are Megumin's original, without VCRP's additions and dash rules. Pura is set up for \"VCRP V10 Universal\" or \"VCRP V11 Megumin Original\": select one of them in AI Response Configuration.");
     } else if (!originalEngine && originalBanList) {
         add("info", "VCRP engine on the Megumin Original preset",
             "The preset text is Megumin's original, without VCRP's ban list additions and dash rules. Pick a Megumin Original engine to match it, or select \"VCRP V10 Universal\".");

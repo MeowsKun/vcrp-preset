@@ -20,6 +20,7 @@ import { priceForModel } from "../memory/budget.js";
 import { memoryBudgetSettings, estimateTokens } from "../memory/index.js";
 import { vcrpActiveModel, vcrpWithoutSwipedReply } from "../generation.js";
 import { carriedTrackerState } from "../blockHistory.js";
+import { isStoryReply } from "../storyReplies.js";
 import { puraSettings, puraMainPrompt, puraSystemBlock, puraLateBlock } from "./index.js";
 import { expectedText } from "./macros.js";
 
@@ -73,7 +74,8 @@ export function puraEngineCostLabel(variant, s = puraSettings()) {
     const { cached, fresh, cost } = puraEngineCost(variant, s);
     const price = puraPrice();
     const where = price ? ` on ${price.label}` : " (no price for this model: set one in the Memory tab to see dollars)";
-    return `Pura's text with these settings: ≈ ${num(cached)} tokens cached and ≈ ${num(fresh)} sent fresh every reply, about ${cost != null ? usd(cost) : "?"} a reply once cached${where}. Pura's trackers are priced in the BLOCKS tab.`;
+    const dollars = cost != null ? `, about ${usd(cost)} a reply once cached` : "";
+    return `Pura's text with these settings: ≈ ${num(cached)} tokens cached and ≈ ${num(fresh)} sent fresh every reply${dollars}${where}. Pura's trackers are priced in the BLOCKS tab.`;
 }
 
 // ── Trackers ─────────────────────────────────────────────────────────────────
@@ -81,7 +83,8 @@ export function puraEngineCostLabel(variant, s = puraSettings()) {
 // How much the model writes for a tracker: its average size where it appeared, and how often.
 function measuredWritten(block, replies = RECENT) {
     let chat = [];
-    try { chat = vcrpWithoutSwipedReply(((getContext() || {}).chat || []).filter(m => !m.is_system)); } catch (e) { return null; }
+    // Hidden replies (/hide) were written all the same (storyReplies.js).
+    try { chat = vcrpWithoutSwipedReply(((getContext() || {}).chat || []).filter(m => m && (m.is_user || isStoryReply(m)))); } catch (e) { return null; }
     const recent = chat.filter(m => !m.is_user && typeof m.mes === "string").slice(-replies);
     if (!recent.length) return null;
     const re = new RegExp(`<${block.tag}\\b[^>]*>([\\s\\S]*?)<\\/${block.tag}\\s*>`, "i");

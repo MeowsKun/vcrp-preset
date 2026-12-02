@@ -4454,7 +4454,7 @@ console.log("57 ok Megumin Suite V11's 24-25/10 update (V11 Тайна, its Writ
     };
     Object.assign(q, { mode: "pura-original", model: "cot-v10-ukiyo-english" });
     assert(!titles("VCRP V11 Megumin Original.json").some(s => /Megumin Original (engine|preset)|V11 Megumin Original/.test(s)), "Setup Check: Pura on the V11 preset says nothing");
-    assert(titles("VCRP V10 Megumin Original.json").includes("VCRP engine on the Megumin Original preset"), "Setup Check: Pura on V10's Megumin Original preset is still told");
+    assert(titles("VCRP V10 Megumin Original.json").includes("Pura engine on the Megumin Original preset"), "Setup Check: Pura on V10's Megumin Original preset is still told, as Pura");
     // V10's Megumin Originals are the engines the V11 preset does not fit.
     Object.assign(q, { mode: "v10-ukiyo-megumin", model: "cot-meg-ukiyo-english" });
     assert(titles("VCRP V11 Megumin Original.json").includes("V10 Megumin Original engine on the V11 preset"), "Setup Check: a V10 Megumin Original on the V11 preset is told");
@@ -8288,5 +8288,238 @@ console.log("82 ok Gemini through NanoGPT (the request is the one OpenRouter get
     for (const [k, v] of [["updateMessageBlock", keep.umb], ["powerUserSettings", keep.pu]]) { if (v === undefined) delete ctx[k]; else ctx[k] = v; }
 }
 console.log("83 ok the model's thinking, wherever the provider sends it (reasoning_details read for its text and its sealed entries, unknown fields named; thinking that came there alone is put on the reply as its reasoning, not when unasked, never over SillyTavern's own; Setup Check says what the answer held when no block shows: nothing back from NanoGPT with an effort named, on Auto, on Minimum, sealed, VCRP's own block not written; the details to copy carry numbers and names only)");
+
+// 84. The Pura engines against everything built since they came in (10.0.0-vcrp.27). A sweep
+//     of both engines against the features of the last seven weeks: the helper writing Pura's
+//     trackers gets their rules and the story model no longer does; Level-Up and Skill-Check
+//     Choices are never "missing"; the final check asks for <Blocks> only when a block must be
+//     written; the reminder's list closes up around the {{user}} rule Pura Original keeps for
+//     itself; a sheet or an update drafted in the thinking is not filed, and an upgrade for
+//     someone on file goes through Pura's own path, with its history; HTML's style and script
+//     never reach a summary; an out-of-character answer stays in the story; a cut-off reply is
+//     not trimmed into a tracker; hidden replies still carry their trackers; chapter dates and
+//     the continuity check read Pura's Scene and Time; the blocks editor shows the carried
+//     trackers; Setup Check and Model Setup say what holds for Pura. Pura's own text is untouched.
+{
+    const q = state.localProfile;
+    const HS = await imp("src/vcrp/helper/settings.js");
+    const HB = await imp("src/vcrp/helper/blocks.js");
+    const { requiredBlocks, withRepairedBlocks } = await imp("src/vcrp/blockRepair.js");
+    const { meguminSyncLegacyBlockIds } = await imp("src/features/blocks/registry.js");
+    const { PURA_TRACKERS } = await imp("data/pura.js");
+    const { renumberFrom } = await imp("src/engine/injection.js");
+    const { puraFindNpcSheets, puraApplyNpcChanges } = await imp("src/vcrp/pura/npc.js");
+    const { npcCreateRecord } = await imp("src/features/npc/data.js");
+    const { withoutThinking, outOfCharacterOnly } = await imp("src/vcrp/storyReplies.js");
+    const { meguminCleanChatHistoryText } = await imp("src/engine/chatText.js");
+    const { puraTidyText } = await imp("src/vcrp/pura/tidy.js");
+    const { cutReply } = await imp("src/vcrp/replyCut.js");
+    const { carriedTrackerState } = await imp("src/vcrp/blockHistory.js");
+    const { storyWhenAt, puraWhenOf } = await imp("src/vcrp/storyTime.js");
+    const { sceneBefore } = await imp("src/vcrp/continuity.js");
+    const { blocksAsTheyStand } = await imp("src/vcrp/blocksEditor.js");
+    const { writesForUser } = await imp("src/vcrp/focus/live.js");
+    const { pickEngine, SETTINGS } = await imp("src/vcrp/modelSetup/loadouts.js");
+    const { puraEngineCostLabel } = await imp("src/vcrp/pura/costs.js");
+    const { vcrpHealthCheck } = await imp("src/vcrp/health.js");
+    const gs = extension_settings.VCRP.globalSettings;
+    const keep = {
+        mode: q.mode, model: q.model, cot: q.cotEnabled, order: JSON.stringify(q.blockStack.order), npcBank: JSON.stringify(q.npcBank), pura: JSON.stringify(q.pura || null),
+        cc: { ...chatCompletionSettings }, api: ctx.mainApi, helper: JSON.stringify(gs.helper || null), cm: extension_settings.connectionManager, svc: ctx.ConnectionManagerRequestService,
+    };
+    const route = settings => { for (const k of Object.keys(chatCompletionSettings)) delete chatCompletionSettings[k]; Object.assign(chatCompletionSettings, settings); };
+    const stack = order => { q.blockStack.order = order; meguminSyncLegacyBlockIds(); };
+    const snip = k => substituteParams(PURA_TRACKERS[k]).trim().slice(0, 70);
+    const count = (s, sub) => s.split(sub).length - 1;
+    const V11 = "VCRP V11 Megumin Original.json", V10 = "VCRP V10 Universal.json";
+    ctx.mainApi = "openai";
+    route({ chat_completion_source: "openrouter", openrouter_model: "google/gemini-4-argon" });
+    Object.assign(q, { mode: "pura-original", model: "cot-v10-ukiyo-english", cotEnabled: true });
+    delete gs.helper;
+    chat.length = 0;
+
+    // ── The helper writes Pura's trackers: their rules go with it, not to the story model ──
+    stack(["world", "pura_choices", "pura_directions", "pura_scene"]);
+    let t = text(await run(V11));
+    assert(t.includes(snip("choices")) && t.includes(snip("directions")) && t.includes(snip("scene")), "without the helper: the story model has every tracker's rules");
+    const rulesBefore = t.slice(t.indexOf("## Tracker rules"), t.indexOf("## Tracker rules") + 400);
+    extension_settings.connectionManager = { profiles: [{ id: "p1", name: "Helper", mode: "cc" }] };
+    ctx.ConnectionManagerRequestService = { sendRequest: async () => ({ content: "<Blocks></Blocks>" }) };
+    HS.helperSettings();
+    gs.helper.enabled = true;
+    gs.helper.profileId = "p1";
+    assert.deepEqual([...HB.helperRoutedIdSet()].sort(), ["pura_choices", "pura_directions", "scene", "world"], "the trackers written every reply go to the helper; Scene (it carries its state) stays with the story model");
+    chat.push({ is_user: false, name: "Alice", mes: "Greeting." }, { is_user: true, name: "Bob", mes: "hi" },
+        { is_user: false, name: "Alice", mes: "Prose one.\n\n<Blocks>\n<World_State>\nTime: noon\n</World_State>\n<Pura_Scene>\n[SCENE|The Lantern|Dusk|Rain]\ndetail: wet boards\n[/SCENE]\n</Pura_Scene>\n</Blocks>" },
+        { is_user: true, name: "Bob", mes: "go" }, { is_user: false, name: "Alice", mes: "Prose two.", swipes: ["Prose two."], swipe_id: 0, extra: {} });
+    vcrpSetGenerationType("normal", {}, false);
+    t = text(await run(V11));
+    assert(!t.includes(snip("choices")) && !t.includes(snip("directions")) && t.includes(snip("scene")), "with the helper: the story model keeps only the rules of the trackers it writes");
+    assert(t.includes(rulesBefore.slice(0, 120)), "the rules section opens as it did (cache)");
+    assert.equal(count(t, "[SCENE|The Lantern|Dusk|Rain]"), 1, "Scene, carried, is handed over once: not again with the notes as they stood");
+    const prompt = HB.buildHelperBlocksPrompt(4);
+    assert(prompt && prompt.user.includes(snip("choices")) && prompt.user.includes(snip("directions")) && !prompt.user.includes(snip("scene")), "the helper gets Pura's rules for the trackers it writes, and only those");
+    assert(prompt.user.includes("These trackers are written inside the <Blocks> section, each in its own tag as listed above.") && !prompt.user.includes("These trackers are written inside the <Blocks> section at the end of your reply"), "in words for the helper, which writes the <Blocks> section alone");
+    assert.equal(count(prompt.user, "[SCENE|The Lantern|Dusk|Rain]"), 1, "the helper too is handed the carried Scene once");
+    delete gs.helper;
+    extension_settings.connectionManager = keep.cm;
+    if (keep.svc === undefined) delete ctx.ConnectionManagerRequestService; else ctx.ConnectionManagerRequestService = keep.svc;
+
+    // ── Level-Up and Skill-Check Choices are written on some turns only ──
+    stack(["pura_choices", "pura_level_up", "pura_skill_choices"]);
+    assert.deepEqual(requiredBlocks(chat).map(b => b.tag), ["Pura_Choices"], "a reply without Level-Up or Skill-Check Choices is not short of them: no second call for them");
+
+    // ── The final check asks for <Blocks> only when a block must be written ──
+    chat.length = 0;
+    chat.push({ is_user: false, name: "Alice", mes: "Greeting." }, { is_user: true, name: "Bob", mes: "hi" });
+    const LINE = "The response ends with the <Blocks> section";
+    stack(["pura_scene", "pura_time", "pura_events", "pura_level_up"]);
+    t = text(await run(V11));
+    assert(t.includes("<Pura_Scene>") && !t.includes(LINE), "only trackers written when something changes: no line asking for the section");
+    stack(["pura_scene", "pura_choices"]);
+    t = text(await run(V11));
+    assert(t.includes(LINE), "with a tracker written every reply: asked for");
+    stack(["pura_scene", "pura_parallel", "pura_world"]);
+    t = text(await run(V11));
+    assert(t.includes(LINE), "Off-Screen and World Detail are written every scene: asked for");
+    stack(["pura_scene", "pura_time"]);
+    q.notebook = { ...(q.notebook || {}), enabled: true };
+    t = text(await run(V11));
+    assert(t.includes(LINE), "with the Author's Notebook to write: asked for");
+    q.notebook.enabled = false;
+    stack(["world", "bonds"]);
+    q.mode = "v11-voice-megumin"; q.model = "cot-v11-voice-english";
+    t = text(await run(V11));
+    assert(t.includes(LINE), "VCRP's and Megumin's blocks: as before");
+    Object.assign(q, { mode: "pura-original", model: "cot-v10-ukiyo-english" });
+
+    // ── The final reminder's list closes up around the {{user}} rule Pura Original leaves out ──
+    assert.equal(renumberFrom("4. a\n5. b\n\n## Next\n7. c", 2), "3. a\n4. b\n\n## Next\n7. c", "the items after the gap, up to the list's end");
+    assert.equal(renumberFrom("Prose\n4. a", 2), "Prose\n4. a", "nothing to close up when no item follows");
+    t = text(await run(V10));
+    assert(/\n2\. Follow every output rule[^\n]*\n3\. No em dashes/.test(t) && !/\n4\. No em dashes/.test(t), `Pura Original on VCRP V10 Universal: 1, 2, 3 (${(t.match(/\n\d\. No em dashes/) || [""])[0].trim()})`);
+    q.mode = "pura-adapted";
+    t = text(await run(V10));
+    assert(/\n3\. [^\n]*\n4\. No em dashes/.test(t), "Pura Adapted keeps VCRP's rule as item 3, the dash line 4");
+    q.mode = "pura-original";
+
+    // ── NPC sheets: never from the thinking; an upgrade for someone on file, with its history ──
+    q.npcBank.enabled = true;
+    q.npcBank.npcs = [npcCreateRecord({ parsed: { role: "Pawnbroker" }, name: "Ade Okafor" })];
+    stack(["pura_npc"]);
+    const drafted = "<think>\n[NPC:MINOR|Okfaor]\nb: Okfaor | 50 | Pawnbroker\na: Heavy\np: Slow\n[/NPC]\n[NPC:REL|Mara|she trusts Bob completely] Not yet though.\n</think>\nProse.\n\n<Blocks>\n<Pura_NPC>\n[NPC:MINOR|Jonah]\nb: Jonah | 40 | Sailor\na: Tall\np: Gruff\n[/NPC]\n</Pura_NPC>\n</Blocks>";
+    assert.equal(withoutThinking(drafted).startsWith("\nProse."), true, "the reply after its thinking");
+    assert.equal(withoutThinking("<think>\nstill thinking"), "", "a thinking left open is all thinking");
+    assert.deepEqual(puraFindNpcSheets(drafted).map(s => s.name), ["Jonah"], "a sheet drafted in the thinking is not filed");
+    const upgrade = "Prose.\n<Blocks>\n<Pura_NPC>\n[NPC:UP|Ade Okafor|MAJOR]\nb: Ade Okafor | 50 | M | Moneylender\na: Heavy | Bald | Brown | Dark | Gold tooth | Cardigan\np: Patient | Slow | Greedy | Taps\nh: Thirty years in the shop | Money | Owes the Voss family\nr: no longer trusts Bob\n[/NPC]\n</Pura_NPC>\n</Blocks>";
+    assert.deepEqual(puraFindNpcSheets(upgrade), [], "an upgrade for someone on file is not a sheet to file (nothing filled unrecorded)");
+    const changes = puraApplyNpcChanges(upgrade, { messageIndex: 3 });
+    const okafor = q.npcBank.npcs[0];
+    assert(changes.applied.length >= 5 && okafor.background === "Thirty years in the shop" && okafor.role === "Pawnbroker" && changes.applied.every(e => okafor.history.some(h => h.id === e.id)), "it is applied by Pura's path: empty fields filled, each in the record's history (undo, a swipe's rewind)");
+    assert.equal(puraApplyNpcChanges("<think>[NPC:REL|Ade Okafor|hates Bob]</think>Prose.").applied.length, 0, "a change drafted in the thinking is not applied");
+    assert.deepEqual(puraFindNpcSheets("[NPC:UP|Nobody New|MAJOR]\nb: Nobody New | 30 | F | Clerk\n[/NPC]").map(s => s.name), ["Nobody New"], "an upgrade for someone not on file is still filed as their sheet");
+
+    // ── HTML's styling and scripts are not story ──
+    const html = meguminCleanChatHistoryText("The sign swings.<style>.sign{font-family:monospace;color:#c00}</style><div class=\"sign\">WANTED<br>Inquire within.</div><script>setInterval(()=>{document.title=\"x\"},500)</script> She reads it.");
+    assert(!/font-family|setInterval|document\.title/.test(html) && /WANTED\nInquire within\./.test(html) && html.includes("She reads it."), `style and script out, a line break kept: ${JSON.stringify(html)}`);
+    assert(!meguminCleanChatHistoryText("Prose.<style>.a{color:red}").includes("color"), "a style cut off at its opener too");
+
+    // ── An out-of-character answer stays in the story; a note beside the story goes to Notes ──
+    const ooc = "((OOC: I would rather not write that scene. Want to steer it elsewhere?))";
+    assert.equal(puraTidyText(ooc, { blocks: [], notes: true }).changed, false, "a reply that is only an OOC note keeps it: it is the answer");
+    assert.equal(puraTidyText(`<think>\nplan\n</think>\n${ooc}`, { blocks: [], notes: true }).changed, false, "after its thinking, the same");
+    const beside = puraTidyText(`She waits.\n\n${ooc}`, { blocks: [], notes: true });
+    assert(beside.changed && beside.text.includes("<Pura_Notes>") && beside.text.startsWith("She waits."), "a note beside the story goes to the Notes tab as before");
+    assert(outOfCharacterOnly(ooc) && outOfCharacterOnly(`<think>
+plan
+</think>
+${ooc}
+<Blocks>
+</Blocks>`) && !outOfCharacterOnly(`She waits.
+
+${ooc}`) && !outOfCharacterOnly("She waits.") && !outOfCharacterOnly(""), "an answer that is only an OOC note is told apart: no blocks are asked for it (block repair, the helper)");
+
+    // ── A cut-off reply is not trimmed into a Pura tracker ──
+    assert.equal((cutReply("She waits by the bar.\n[CHOICES]\n1. Order a coffee\n2.") || {}).where, "blocks", "cut inside a tracker in the story: left as it is, for Continue");
+    assert.equal(cutReply("She waits by the bar.\n[CHOICES]\n1. Order a coffee\n2. Leave\n[/CHOICES]"), null, "a tracker closed at the end: a clean end");
+    assert.equal(cutReply(`She waits.\n\n<Blocks>\n<Pura_Scene>\n[SCENE|Bar|Dusk|Rain]\n[/SCENE]\n</Pura_Scene>\n</Blocks>\n${ooc}`), null, "an OOC note at the end: a clean end");
+    assert.equal((cutReply("[NPC:REF|Jonah|tall|wary]\nShe sat down. She turned toward the door and") || {}).where, "story", "a quick NPC reference needs no close: the story is cut as usual");
+
+    // ── Hidden replies still carry their trackers; a real system message never does ──
+    stack(["pura_events"]);
+    const event = "[EVENT|THREAT|Okafor wants paying|Friday]\ncontext: the debt\n[/EVENT]";
+    chat.length = 0;
+    chat.push({ is_user: false, name: "Alice", mes: "Greeting." }, { is_user: true, name: "Bob", mes: "hi", is_system: true },
+        { is_user: false, name: "Alice", mes: `Prose.\n<Blocks>\n<Pura_Events>\n${event}\n</Pura_Events>\n</Blocks>`, is_system: true },
+        { is_user: false, name: "SillyTavern System", mes: "<Blocks>\n<Pura_Events>\n[EVENT|QUEST|A note's own event|never]\n[/EVENT]\n</Pura_Events>\n</Blocks>", is_system: true, extra: { type: "narrator" } },
+        { is_user: true, name: "Bob", mes: "go" }, { is_user: false, name: "Alice", mes: "Prose two." });
+    const carried = carriedTrackerState();
+    assert(carried.length === 1 && carried[0].entries.length === 1 && carried[0].entries[0].text.includes("Okafor wants paying"), `a hidden reply's event is still pending; a system message's is not: ${JSON.stringify(carried.map(c => c.entries.map(e => e.fields)))}`);
+
+    // ── The blocks editor shows the carried trackers, to put right ──
+    stack(["pura_choices", "pura_events"]);
+    chat[5].mes = "Prose two.\n\n<Blocks>\n<Pura_Choices>\n[CHOICES]\n1. Pay\n2. Run\n[/CHOICES]\n</Pura_Choices>\n</Blocks>";
+    const stand = blocksAsTheyStand();
+    assert(stand && stand.index === 5 && stand.envelope.includes("<Pura_Choices>") && stand.envelope.includes("<Pura_Events>") && stand.envelope.includes("Okafor wants paying") && stand.carried.includes("Pending Events"), `the latest reply's blocks with the carried event in its own box: ${JSON.stringify(stand)}`);
+
+    // ── Chapter dates and the continuity check read Pura's Scene and Time ──
+    chat.length = 0;
+    chat.push({ is_user: false, name: "Alice", mes: "Greeting." }, { is_user: true, name: "Bob", mes: "hi" },
+        { is_user: false, name: "Alice", mes: "Prose.\n<Blocks>\n<Pura_Scene>\n[SCENE|The Lantern|Dusk|Rain]\ndetail: wet boards\n[/SCENE]\n</Pura_Scene>\n</Blocks>", is_system: true },
+        { is_user: true, name: "Bob", mes: "go" },
+        { is_user: false, name: "Alice", mes: "Prose two.\n<Blocks>\n<Pura_Time>\n[TIME|Day 3|Tuesday|Evening]\nnote: after the storm\n[/TIME]\n</Pura_Time>\n</Blocks>" });
+    assert.deepEqual(puraWhenOf(chat[4].mes), { time: "Day 3, Tuesday, Evening", place: "" }, "Pura's Time tracker read");
+    assert.equal(storyWhenAt(chat, 4), "Day 3, Tuesday, Evening · The Lantern", "the date from the newest Time, the place from the newest Scene (in a reply hidden since)");
+    assert(sceneBefore(chat, 5).includes("[TIME|Day 3|Tuesday|Evening]"), "the continuity check has the scene before the reply");
+    chat.push({ is_user: true, name: "Bob", mes: "we move" }, { is_user: false, name: "Alice", mes: "Prose three.\n<Blocks>\n<Pura_Scene>\n[SCENE|The Pier|Night|Fog]\n[/SCENE]\n</Pura_Scene>\n</Blocks>" });
+    assert.equal(storyWhenAt(chat, 6), "Day 3, Tuesday, Evening · The Pier", "a newer Scene's time of day does not take the day away: the clock from the newest Time, the place from the newest Scene");
+    chat.length = 5;
+    chat[4].mes = "Prose two.\n<Blocks>\n<World_State>\nTime: Day 4, dawn | Loc: the pier\n</World_State>\n</Blocks>";
+    assert.equal(storyWhenAt(chat, 4), "Day 4, dawn · the pier", "a World State, where there is one, as before");
+
+    // ── Setup Check: Pura sends no CoT prefill ──
+    const v10 = JSON.parse(readFileSync(join(REPO, "Presets", V10), "utf8"));
+    const order = JSON.parse(JSON.stringify(v10.prompt_order));
+    for (const o of order) for (const e of (o.order || [])) if (e.identifier === "enhanceDefinitions") e.enabled = false;
+    route({ chat_completion_source: "openrouter", openrouter_model: "anthropic/claude-sonnet-4.5", prompts: v10.prompts, prompt_order: order });
+    let items = vcrpHealthCheck().items;
+    assert(!items.some(i => /CoT prefill slot is off/.test(i.title)) && items.some(i => /^Model:/.test(i.title) && /none with a Pura engine/.test(i.detail)), `Pura: no prefill said, no slot advice that would do nothing: ${items.filter(i => /Model:|prefill/.test(i.title)).map(i => i.detail).join(" / ")}`);
+    q.mode = "v10-core";
+    items = vcrpHealthCheck().items;
+    assert(items.some(i => /CoT prefill slot is off/.test(i.title)), "a VCRP engine: the slot warning as before");
+    q.mode = "pura-original";
+
+    // ── Writing for {{user}}, and Model Setup's Thinking Cap ──
+    for (const [control, writes] of [["dont", false], ["director", false], ["write", true]]) {
+        q.pura = { ...(JSON.parse(keep.pura) || {}), userControl: control };
+        assert.equal(writesForUser(), writes, `Pura Original with {{user}} control "${control}": writing for {{user}} is ${writes ? "the job" : "flagged"}`);
+    }
+    const p = { mode: "v11-voice-megumin", model: "cot-v11-voice-cap-english" };
+    const capRow = SETTINGS.find(s => s.key === "thinkingCap");
+    pickEngine(p, "pura-original");
+    assert(p.mode === "pura-original" && !capRow.read(p), "a Thinking Cap does not read as one on Pura, which has no script to cap");
+    pickEngine(p, "v11-voice-megumin");
+    assert(p.model === "cot-v11-voice-cap-english" && capRow.read(p), `and it is still there when a V11 engine is picked again: ${p.model}`);
+
+    // ── Block repair keeps a custom block whose tag has a digit or starts lowercase ──
+    const merged = withRepairedBlocks("Prose.\n<Blocks>\n<Mood2>calm</Mood2>\n<note_b>x</note_b>\n<Pura_Scene>[SCENE|A|B|C][/SCENE]</Pura_Scene>\n</Blocks>", "<Blocks>\n<World_State>\nTime: noon\n</World_State>\n</Blocks>", "some");
+    assert(merged.includes("<Mood2>calm</Mood2>") && merged.includes("<note_b>x</note_b>") && merged.includes("<Pura_Scene>") && merged.includes("<World_State>"), `every block the reply had is kept: ${merged}`);
+
+    // ── Pura's cost line with no price for the model ──
+    route({ chat_completion_source: "openrouter", openrouter_model: "some/unpriced-model" });
+    const label = puraEngineCostLabel("original");
+    assert(!label.includes("?") && /no price for this model/.test(label), `no "about ? a reply": ${label}`);
+
+    chat.length = 0;
+    vcrpSetGenerationType("normal", {}, false);
+    Object.assign(q, { mode: keep.mode, model: keep.model, cotEnabled: keep.cot });
+    q.npcBank = JSON.parse(keep.npcBank);
+    q.pura = JSON.parse(keep.pura) || undefined;
+    stack(JSON.parse(keep.order));
+    route(keep.cc);
+    ctx.mainApi = keep.api;
+    gs.helper = JSON.parse(keep.helper) || undefined;
+}
+console.log("84 ok the Pura engines against everything built since (the helper's trackers: their rules to the helper, not the story model, carried state once; Level-Up and Skill-Check Choices never missing; the final check's <Blocks> line only when a block is due; the reminder's list closed up; sheets and updates drafted in the thinking not filed, an upgrade on file with its history; HTML's style and script out of summaries; an OOC answer kept; no trim into a tracker; hidden replies carry; Pura's Scene and Time for dates and continuity; the editor's carried boxes; Setup Check's prefill line; writing for {{user}} as director; no Thinking Cap on Pura; custom tags kept in a merge; no '?' in the cost line)");
 
 console.log("\nALL FORK CHECKS PASSED");

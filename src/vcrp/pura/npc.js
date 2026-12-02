@@ -27,6 +27,7 @@ import { localProfile } from "../../core/state.js";
 import { npcFields } from "../../features/npc/fields.js";
 import { npcApplyUpdates, npcFindByName } from "../../features/npc/updates.js";
 import { puraEntries, setPuraNpcNames } from "../../features/blocks/puraBlocks.js";
+import { withoutThinking } from "../storyReplies.js";
 
 const SHEETS = ["NPC:MAJOR", "NPC:SUPPORT", "NPC:MINOR", "NPC:UP"];
 const ROSTER_LIMIT = 40;
@@ -82,12 +83,18 @@ export function puraSheetFields(entry) {
  * take. A sheet for the card's own cast, {{user}} or an ignored name is left out.
  */
 export function puraFindNpcSheets(text) {
-    if (!text || !String(text).includes("[NPC:")) return [];
+    const story = withoutThinking(text);   // a sheet drafted in the thinking is not filed
+    if (!story || !story.includes("[NPC:")) return [];
     const skip = new Set(puraNpcNames().skip.map(n => n.toLowerCase()));
-    return puraEntries(text, SHEETS)
+    return puraEntries(story, SHEETS)
+        // An upgrade for someone already on file is puraApplyNpcChanges' to apply, with its
+        // history (undo, a swipe's rewind); as a sheet it would fill the record unrecorded.
+        .filter(e => !(e.marker === "NPC:UP" && onFile(e.fields[1])))
         .map(e => ({ name: String(e.fields[1] || "").replace(/\*\*/g, "").trim(), raw: e.text, parsed: puraSheetFields(e) }))
         .filter(s => s.name && !skip.has(s.name.toLowerCase()));
 }
+
+const onFile = name => { const n = String(name || "").replace(/\*\*/g, "").trim(); try { return Boolean(n && npcFindByName(n)); } catch (e) { return false; } };
 
 let seq = 0;
 
@@ -98,11 +105,12 @@ let seq = 0;
  */
 export function puraApplyNpcChanges(text, { messageIndex = 0 } = {}) {
     const applied = [], refused = [];
-    if (!text || !String(text).includes("[NPC:")) return { applied, refused };
+    const story = withoutThinking(text);   // a change drafted in the thinking is not applied
+    if (!story || !story.includes("[NPC:")) return { applied, refused };
     const fields = npcFields();
     const readOnPc = fields.find(f => f.id === "readOnPc" && f.updatable);
     const updates = [];
-    for (const e of puraEntries(text, ["NPC:UP", "NPC:REL"])) {
+    for (const e of puraEntries(story, ["NPC:UP", "NPC:REL"])) {
         const name = String(e.fields[1] || "").replace(/\*\*/g, "").trim();
         const npc = name && npcFindByName(name);
         if (!npc) continue;   // a new NPC: the sheet pass files it

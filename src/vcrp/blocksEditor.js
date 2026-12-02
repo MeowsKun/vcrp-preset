@@ -19,7 +19,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { getContext, saveChat, updateMessageBlock } from "../st.js";
-import { lastBlocksInfo } from "./blockHistory.js";
+import { lastBlocksInfo, carriedTrackerState } from "./blockHistory.js";
 import { meguminRenderRegistry } from "../features/blocks/registry.js";
 import { parseScene } from "../state/scene.js";
 import { parseWorldState } from "../blocks/treatments.js";
@@ -91,7 +91,7 @@ export function withBlocks(mes, envelope) {
 // ── The blocks as they stand ─────────────────────────────────────────────────
 
 /**
- * What the editor opens on: { index, envelope, filled: [label], back } or null when no reply
+ * What the editor opens on: { index, envelope, filled: [label], carried: [label], back } or null when no reply
  * has blocks yet. `index`: the latest reply, where the edit is saved. `envelope`: its own
  * blocks whole (the reply's own notes included), plus any state block it left out, from where
  * it was last written whole (`filled`); or, when it wrote none, the blocks as an earlier
@@ -105,16 +105,38 @@ export function blocksAsTheyStand() {
     if (index < 0) return null;
     let info;
     try { info = lastBlocksInfo(); } catch (e) { return null; }
+    const filled = (info.filled || []).map(f => f.label);
+    // Pura's trackers that carry their state are written only when it changes: the newest of
+    // each, from the whole chat, is what the next reply is handed (blockHistory.js). One the
+    // latest reply did not write is added in a box of its own (`carried`), so it can be put
+    // right too: saved under the latest reply, it is the newest the next one reads.
+    const boxes = carriedBoxes();
     const state = envelopeParts(info.state);
-    if (!state || !state.parts.length) return null;
+    if ((!state || !state.parts.length) && !boxes.length) return null;
     const own = envelopeParts(ownEnvelope(chat[index].mes));
-    if (!own) return { index, envelope: info.state, filled: (info.filled || []).map(f => f.label), back: info.back || 0 };
-    // The latest reply's own blocks, with what it lacks added from the state at the end.
-    const has = new Set(own.parts.map(p => p.tag.toLowerCase()));
-    const missing = state.parts.filter(p => !has.has(p.tag.toLowerCase()));
-    for (const p of missing) own.parts.push({ ...p, before: "\n" });
-    if (missing.length && !/\n\s*$/.test(own.after)) own.after = `\n${own.after}`;
-    return { index, envelope: envelopeText(own), filled: (info.filled || []).map(f => f.label), back: 0 };
+    const base = own || state || envelopeParts("<Blocks>\n</Blocks>");
+    // The latest reply's own blocks (or, when it wrote none, the state), with what it lacks
+    // added from the state, then the carried trackers, at the end.
+    const has = new Set(base.parts.map(p => p.tag.toLowerCase()));
+    const missing = own && state ? state.parts.filter(p => !has.has(p.tag.toLowerCase())) : [];
+    missing.forEach(p => has.add(p.tag.toLowerCase()));
+    const extra = boxes.filter(c => !has.has(c.tag.toLowerCase()));
+    const carried = extra.map(c => c.label);
+    if (!own && !extra.length) return { index, envelope: info.state, filled, carried, back: info.back || 0 };
+    for (const p of [...missing, ...extra]) base.parts.push({ before: "\n", tag: p.tag, openTag: p.openTag, body: p.body, closeTag: p.closeTag });
+    if ((missing.length || extra.length) && !/\n\s*$/.test(base.after)) base.after = `\n${base.after}`;
+    return { index, envelope: envelopeText(base), filled, carried, back: own ? 0 : (info.back || 0) };
+}
+
+// The carried trackers' newest entries as editor boxes: [{ tag, openTag, body, closeTag, label }].
+// The lists of who already has a sheet or an award are not state to edit.
+function carriedBoxes() {
+    let state = [];
+    try { state = carriedTrackerState(); } catch (e) { state = []; }
+    return state.filter(s => !s.names && s.entries && s.entries.length).map(s => ({
+        tag: s.block.tag, openTag: `<${s.block.tag}>`, body: s.entries.map(e => e.text).join("\n"), closeTag: `</${s.block.tag}>`,
+        label: s.block.label,
+    }));
 }
 
 // Whoever draws on a reply (the blocks card) is told when its blocks were edited: redrawing
@@ -311,12 +333,15 @@ export function openBlocksEditor(doc = typeof document !== "undefined" ? documen
         const from = stand.back
             ? `Your last reply wrote no blocks, so these are the ones from ${stand.back} ${stand.back === 1 ? "reply" : "replies"} before it. Saving puts them under your last reply.`
             : stand.filled.length ? `Your last reply left out ${esc(stand.filled.join(", "))}: shown here from where ${stand.filled.length === 1 ? "it was" : "they were"} last written whole.` : "";
+        // Pura's trackers written only when they change: their newest entries, from the whole chat.
+        const kept = (stand.carried || []).length
+            ? ` ${esc(stand.carried.join(", "))}: the newest entries from the whole chat, as the next reply is handed them. To end one, mark it so in its entry (RESOLVED, CLEARED, LOST…): a line deleted here comes back from where it was last written.` : "";
         dlg.innerHTML = `
             <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:6px;">
                 <b style="font-size:0.95rem;"><i class="fa-solid fa-pen-to-square"></i> The blocks as they stand</b>
                 <button type="button" class="vcrp-be-close" style="${BTN}" title="Close without saving"><i class="fa-solid fa-xmark"></i></button>
             </div>
-            <div style="font-size:0.74rem; line-height:1.5; color:#a1a1aa; margin-bottom:10px;">This is the story's state as the next reply is handed it. Fix what is wrong and save: it is written under your latest reply, and the story goes on from there. ${from}</div>
+            <div style="font-size:0.74rem; line-height:1.5; color:#a1a1aa; margin-bottom:10px;">This is the story's state as the next reply is handed it. Fix what is wrong and save: it is written under your latest reply, and the story goes on from there. ${from}${kept}</div>
             ${cast.length || hasScene ? `
             <div class="vcrp-be-cast" style="border:1px solid #27272a; border-radius:10px; padding:8px; margin-bottom:10px;">
                 <div style="font-size:0.78rem; font-weight:700; margin-bottom:6px;">In the scene</div>

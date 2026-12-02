@@ -17,7 +17,7 @@
 
 import { getContext, saveChat, debounce } from "../st.js";
 import { canonItems } from "./canon.js";
-import { worldStateOf } from "./storyTime.js";
+import { worldStateOf, puraSceneOf } from "./storyTime.js";
 import { blankReplyKind, swipeLastReply } from "./blankReply.js";
 import { setSwipeDirection } from "./oneShot.js";
 import { askHelper, helperAnswers } from "./helper/aside.js";
@@ -35,6 +35,8 @@ export const continuityOn = () => Boolean(helperAnswers("continuity"));
 const storyOf = mes => String(mes || "")
     .replace(/^[\s\S]*<\/think(?:ing)?\s*>/i, "")
     .replace(/<Blocks\b[^>]*>[\s\S]*?(?:<\/Blocks\s*>|$)/gi, "")
+    .replace(/<(style|script)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, "")   // HTML's styling and scripts are not story
+    .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/?font\b[^>]*>/gi, "")
     .replace(/<[^>]{1,80}>/g, " ")
     .replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
@@ -45,7 +47,8 @@ export function sceneBefore(chat, index, back = 8) {
     for (let i = index - 1, n = 0; i >= 0 && n < back; i--, n++) {
         const m = list[i];
         if (!m || m.is_user || m.is_system || typeof m.mes !== "string") continue;
-        const body = worldStateOf(m.mes).replace(/[*_`]/g, "").replace(/\n{2,}/g, "\n").trim();
+        // A Pura stack keeps the scene in its Scene and Time trackers.
+        const body = (worldStateOf(m.mes) || puraSceneOf(m.mes)).replace(/[*_`]/g, "").replace(/\n{2,}/g, "\n").trim();
         if (body) return body.slice(0, SCENE_CHARS);
     }
     return "";

@@ -104,6 +104,7 @@ import { vcrpMemoryAfterReply } from "./src/vcrp/memory/summarize.js";
 import { vcrpFocusAfterReply } from "./src/vcrp/focus/index.js";
 import { whatsNewToast } from "./src/vcrp/whatsNew.js";
 import { puraApplyNpcChanges } from "./src/vcrp/pura/npc.js";
+import { withoutThinking } from "./src/vcrp/storyReplies.js";
 import { vcrpDialogueColorsOnReply } from "./src/vcrp/dialogueColors.js";
 import { vcrpPuraTidyOnReply } from "./src/vcrp/pura/tidy.js";
 import { vcrpPuraRollsOnReply, setPendingRolls } from "./src/vcrp/pura/rolls.js";
@@ -643,7 +644,10 @@ jQuery(async () => {
                         const lastIndex = replyAt(messageId, chat);
                         const lastMsg = chat[lastIndex];
                         if (!lastMsg.is_user && !lastMsg.is_system) {
-                            const dossiers = meguminFindNpcDossiers(lastMsg.mes);
+                            // The reply, not its thinking: a sheet or an update drafted there is
+                            // not filed (storyReplies.js).
+                            const npcText = withoutThinking(lastMsg.mes);
+                            const dossiers = meguminFindNpcDossiers(npcText);
                             let added = false;
                             let matched = dossiers.length > 0;
                             for (const dossier of dossiers) {
@@ -665,7 +669,7 @@ jQuery(async () => {
                             // After the new-NPC pass, so a dossier and an update
                             // arriving in the same reply land in that order and
                             // the update has someone to apply to.
-                            const parsedUpdates = npcParseUpdateBlocks(lastMsg.mes);
+                            const parsedUpdates = npcParseUpdateBlocks(npcText);
                             if (parsedUpdates.length) {
                                 const { applied, refused } = npcApplyUpdates(parsedUpdates, { messageIndex: lastIndex });
                                 if (applied.length) {
@@ -684,7 +688,7 @@ jQuery(async () => {
                             }
 
                             // VCRP: Pura's tier upgrades and relationship changes, for NPCs already on file.
-                            const puraChanges = puraApplyNpcChanges(lastMsg.mes, { messageIndex: lastIndex });
+                            const puraChanges = puraApplyNpcChanges(npcText, { messageIndex: lastIndex });
                             if (puraChanges.applied.length) {
                                 added = true;
                                 const who = [...new Set(puraChanges.applied.map(e => e.npc))].join(", ");

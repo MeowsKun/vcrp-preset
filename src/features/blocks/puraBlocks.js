@@ -20,6 +20,9 @@
 //            newest entry says it ended (`end` tested against field `endField`)
 //   names    a list of who or what already has one (NPC sheets, achievements)
 //   recent   the last few entries
+// A tracker written on some turns only and not carried (Level-Up, Skill-Check Choices) is
+// `optional`: a reply that leaves it out is not short of it (blockRepair.js), and the final
+// check does not ask for the <Blocks> section on its account alone (buildBaseDict.js).
 // ──────────────────────────────────────────────────────────────────────────────
 
 import { PURA_TRACKERS } from "../../../data/pura.js";
@@ -49,6 +52,7 @@ const DEFS = [
         // The roll changes every request, so it rides here, after the chat, never in the rules.
         when: "When meaningful player agency is needed. The hidden d100 roll for this response is {{roll:1d100}}; never reveal it.",
         skeleton: "[CHOICES]\n1. **[Skill 0/100]** Action description\n2. **[Skill 0/100]** Action description\n3. **[Skill 0/100]** Action description\n[/CHOICES]",
+        optional: true,   // only when agency is needed: a reply without it is not short of it
     },
     {
         id: "pura_directions", tag: "Pura_Directions", label: "Direction Menu", emoji: "🗺️", icon: "fa-signs-post", color: "#bd93f9", rules: "directions",
@@ -159,6 +163,7 @@ const DEFS = [
         markers: ["LEVEL_UP"],
         when: `Only after a major milestone; ${LEAVE_OUT}.`,
         skeleton: "[LEVEL_UP]\nLevel: X\nReason: Brief major milestone description.\n…\n[/LEVEL_UP]",
+        optional: true,   // only after a milestone: a reply without it is not short of it
     },
 ];
 
@@ -180,7 +185,10 @@ function npcNamesNote() {
 export const PURA_BLOCKS = DEFS.map(d => ({
     id: d.id, tag: d.tag, label: d.label, desc: d.desc, emoji: d.emoji, icon: d.icon, color: d.color,
     visibility: "open", builtin: true, group: "pura",
-    puraRules: d.rules, markers: d.markers, carry: d.carry || null,
+    puraRules: d.rules, markers: d.markers, carry: d.carry || null, optional: Boolean(d.optional),
+    // Written only when something changes or applies (its `when` says to leave the tag out
+    // otherwise), or optional; Off-Screen and World Detail are written every scene, so not these.
+    someTurns: Boolean(d.optional || String(d.when).includes(LEAVE_OUT)),
     build: () => `(${d.when})${d.id === "pura_npc" ? npcNamesNote() : ""}\n${d.skeleton}`,
 }));
 
@@ -205,12 +213,18 @@ export const PURA_NOTES_BLOCK = {
     slotRequires: dict => /\(\(\s*OOC\b/i.test(String(dict["[[pura_late]]"] || "")),
 };
 
-/** The rules of the Pura trackers in the stack, for [[block_rules]] (cached). "" with none. */
-export function puraBlockRules(activeBlocks) {
+const RULES_INTRO = "These trackers are written inside the <Blocks> section at the end of your reply, each in its own tag as listed there, never in the story itself. Where a rule below says where a tracker appears in the response, read that as its place inside <Blocks>. A tracker whose rules say to skip it this turn is simply left out.";
+// For the helper model, which writes the <Blocks> section alone, after the reply.
+export const PURA_RULES_INTRO_HELPER = "These trackers are written inside the <Blocks> section, each in its own tag as listed above. Where a rule below says where a tracker appears in the response, read that as its place inside <Blocks>. A tracker whose rules say to skip it this time is simply left out.";
+
+/**
+ * The rules of the Pura trackers in `activeBlocks`, for [[block_rules]] (cached) or the
+ * helper's prompt (`intro`). "" with none. Pura's text word for word; only the list changes.
+ */
+export function puraBlockRules(activeBlocks, { intro = RULES_INTRO } = {}) {
     const rules = (activeBlocks || []).filter(b => b && b.puraRules && PURA_TRACKERS[b.puraRules]).map(b => PURA_TRACKERS[b.puraRules]);
     if (!rules.length) return "";
-    return "\n\n## Tracker rules\nThese trackers are written inside the <Blocks> section at the end of your reply, each in its own tag as listed there, never in the story itself. Where a rule below says where a tracker appears in the response, read that as its place inside <Blocks>. A tracker whose rules say to skip it this turn is simply left out.\n\n"
-        + [...new Set(rules)].join("\n\n");
+    return `\n\n## Tracker rules\n${intro}\n\n` + [...new Set(rules)].join("\n\n");
 }
 
 // ── Reading Pura's entries back ──────────────────────────────────────────────

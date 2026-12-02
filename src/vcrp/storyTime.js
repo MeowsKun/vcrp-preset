@@ -11,6 +11,8 @@
 // Pure text reading: no model call, nothing sent. A reply without those blocks says nothing.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { isStoryReply } from "./storyReplies.js";
+
 const WORLD = /<World_State\b[^>]*>([\s\S]*?)(?:<\/World_State\s*>|$)/i;
 const BONDS = /<Bonds\b[^>]*>([\s\S]*?)(?:<\/Bonds\s*>|$)/i;
 // A value ends at the next field ("| **🌤 Loc:**"), the line's end, or the block's.
@@ -53,19 +55,59 @@ export function storyWhen(body) {
 /** "Day 3, evening · the Lantern, Saltmere" from a { time, place } ("" with neither). */
 export const whenText = w => [w && w.time, w && w.place].filter(Boolean).join(" · ");
 
+// ── Pura's trackers ──────────────────────────────────────────────────────────
+// A Pura stack keeps the clock and the place in its Time and Scene trackers instead
+// ([TIME|Day 3|Tuesday|Evening], [SCENE|The Lantern|Dusk|Rain]), written when they change.
+const PURA_TIME = /<Pura_Time\b[^>]*>([\s\S]*?)(?:<\/Pura_Time\s*>|$)/i;
+const PURA_SCENE = /<Pura_Scene\b[^>]*>([\s\S]*?)(?:<\/Pura_Scene\s*>|$)/i;
+// The newest [MARKER|…] entry's fields in a body, or null.
+const puraFields = (body, marker) => {
+    const all = [...String(body || "").matchAll(new RegExp(`\\[${marker}\\|([^\\]\\n\\r]*)\\]`, "g"))];
+    return all.length ? all[all.length - 1][1].split("|").map(f => stripMarks(f)) : null;
+};
+const keep = v => { const t = stripMarks(v); return t && !SKIP.test(t) ? t.slice(0, 120) : ""; };
+
+/** The clock and place from a message's Pura Time and Scene trackers: { time, place } ("" for one not written). */
+export function puraWhenOf(mes) {
+    const s = String(mes || "");
+    const t = PURA_TIME.exec(s), sc = PURA_SCENE.exec(s);
+    const tf = t ? puraFields(t[1], "TIME") : null, sf = sc ? puraFields(sc[1], "SCENE") : null;
+    const time = tf ? tf.slice(0, 3).map(keep).filter(Boolean).join(", ") : (sf ? keep(sf[1]) : "");
+    return { time, place: sf ? keep(sf[0]) : "" };
+}
+
+/** A message's Pura Scene and Time bodies, for where a scene stands ("" with neither). */
+export function puraSceneOf(mes) {
+    const s = String(mes || "");
+    return [PURA_SCENE.exec(s), PURA_TIME.exec(s)].filter(Boolean).map(m => m[1].trim()).filter(Boolean).join("\n");
+}
+
 /**
  * Where the story stood at message `index` of `chat`: the latest World State at or before
- * it, looking back at most `back` messages. "" when none of them carries one.
+ * it, looking back at most `back` messages; on a Pura stack, the newest Time and Scene
+ * trackers within that reach. "" when none of them carries one. A reply hidden since (/hide)
+ * still tells where the story stood (storyReplies.js).
  */
 export function storyWhenAt(chat, index, back = 12) {
     const list = Array.isArray(chat) ? chat : [];
+    // The clock from the newest Time tracker (it holds the day); a Scene's time of day only
+    // when no Time tracker is within reach. The place from the newest Scene.
+    let clock = "", sceneTime = "", place = "";
     for (let i = Math.min(index, list.length - 1), n = 0; i >= 0 && n < back; i--, n++) {
         const m = list[i];
-        if (!m || m.is_user || m.is_system || typeof m.mes !== "string") continue;
+        if (!isStoryReply(m)) continue;
         const text = whenText(storyWhen(worldStateOf(m.mes)));
-        if (text) return text;
+        if (text && !clock && !sceneTime && !place) return text;
+        const t = PURA_TIME.exec(String(m.mes));
+        const tf = t ? puraFields(t[1], "TIME") : null;
+        if (!clock && tf) clock = tf.slice(0, 3).map(keep).filter(Boolean).join(", ");
+        const s = PURA_SCENE.exec(String(m.mes));
+        const sf = s ? puraFields(s[1], "SCENE") : null;
+        if (sf && !place) place = keep(sf[0]);
+        if (sf && !sceneTime) sceneTime = keep(sf[1]);
+        if (clock && place) break;
     }
-    return "";
+    return whenText({ time: clock || sceneTime, place });
 }
 
 // ── Bonds ────────────────────────────────────────────────────────────────────

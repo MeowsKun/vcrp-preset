@@ -25,6 +25,11 @@ export function meguminCleanChatHistoryText(text) {
     if (!text) return "";
     let cleaned = text;
 
+    // 0. VCRP: a reply's own styling and scripts (Pura's HTML option, Immersive HTML) are not
+    // story: whole, or from an opener left unclosed to the end. A line break is one.
+    cleaned = cleaned.replace(/<(style|script)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, "");
+    cleaned = cleaned.replace(/<br\s*\/?>/gi, "\n");
+
     // 1. Remove Specific Megumin Suite Blocks (Inner Chatter, World State, CYOA, NPC Dossiers) and inline images
     cleaned = cleaned.replace(/<img\s+[^>]*\/>/gi, "");    cleaned = cleaned.replace(/<details[^>]*>\s*<summary[^>]*>.*?💭.*?<b[^>]*>NPC Inner Chatter<\/b\s*><\/summary\s*>\s*([\s\S]*?)\s*<\/details\s*>/gi, "");
     cleaned = cleaned.replace(/<details[^>]*>\s*<summary[^>]*>.*?📌.*?<b[^>]*>World State<\/b\s*><\/summary\s*>\s*([\s\S]*?)\s*<\/details\s*>/gi, "");

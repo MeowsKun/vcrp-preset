@@ -39,6 +39,22 @@ import { buildTokenBreakdown } from "../vcrp/tokenBreakdown.js";
 // triggers can't stack popups. Read and written only by the injection handler.
 export let lastPromptPreviewTime = 0;
 
+/**
+ * The numbered items at the start of `text`, renumbered on from `after` (pure): "4. a\n5. b"
+ * after 2 reads "3. a\n4. b". Stops at the first line that is neither an item nor its
+ * continuation (a blank line, a heading, a tag).
+ */
+export function renumberFrom(text, after) {
+    let n = after;
+    const lines = String(text).split("\n");
+    for (let i = 0; i < lines.length; i++) {
+        const m = lines[i].match(/^(\s*)(\d+)(\.\s)/);
+        if (m) { lines[i] = `${m[1]}${++n}${m[3]}${lines[i].slice(m[0].length)}`; continue; }
+        if (!lines[i].trim() || /^\s*(?:#|<|\[\[)/.test(lines[i]) || i === 0) break;
+    }
+    return lines.join("\n");
+}
+
 export async function handlePromptInjection(data, type) {
     const messages = data?.messages || data?.chat || (Array.isArray(data) ? data : null);
     if (!messages || !Array.isArray(messages)) return;
@@ -330,7 +346,16 @@ export async function handlePromptInjection(data, type) {
 
                     // If the replacement is empty, remove the tag AND the empty line it sits on
                     if (processed.trim() === "") {
+                        // VCRP: a {{user}} rule left out of a numbered list (Pura Original keeps
+                        // its own; Impersonate sends none) would leave a gap (1, 2, 4): the
+                        // items after it close up.
+                        const tagAt = trigger === "[[user]]" ? msg.content.indexOf(trigger) : -1;
+                        const at = tagAt >= 0 ? msg.content.lastIndexOf("\n", tagAt - 1) + 1 : -1;   // the start of its line
+                        const onItsLine = at >= 0 && !msg.content.slice(at, tagAt).trim();
+                        const prev = onItsLine ? [...msg.content.slice(0, at).matchAll(/^[ \t]*(\d+)\.\s/gm)].pop() : null;
+                        const last = prev && !/\n[ \t]*\r?\n/.test(msg.content.slice(prev.index, at)) ? prev : null;   // the same list: no blank line between
                         msg.content = msg.content.replace(new RegExp(`^[ \\t]*${escapeRegex(trigger)}[ \\t]*\\r?\\n?`, 'gm'), "");
+                        if (last && at <= msg.content.length) msg.content = msg.content.slice(0, at) + renumberFrom(msg.content.slice(at), Number(last[1]));
                     }
 
                     // Standard replacement for everything else

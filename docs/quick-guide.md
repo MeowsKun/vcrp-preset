@@ -90,12 +90,12 @@ one hard stop is the **ceiling** ($0.50 by default, Memory → Reply length and 
   hide some (`/hide`), nothing is lost: their chapters stay, and the counts VCRP keeps (how old
   an open thread is, when a beat fires, a character's first lines) don't move.
 
-**Tips:** Grounded Prose (Pura panel) is the biggest per-reply extra (~900 tokens); turn it off if
+**Tips:** Grounded Prose (Pura panel) is the biggest per-reply extra (~800 tokens); turn it off if
 you want to save. The BLOCKS tab shows what each Pura tracker costs per reply.
 
 **On Gemini (or any model that isn't Claude):** enter its price once in Memory → **Custom price**
 (Gemini 4 Argon on OpenRouter: **2**, **10**, **0.1**). Without it, Story Memory, the cost badges and
-the hold do nothing. Gemini caches the prompt by itself for a few minutes (nothing to set up), and
+the ceiling per reply do nothing. Gemini caches the prompt by itself for a few minutes (nothing to set up), and
 VCRP keeps the prompt's start the same each turn so it can; Story Memory sizes every request as if
 that cache had lapsed, so a reply after a pause still stays within your target. Pin OpenRouter's
 provider to Google AI Studio.
@@ -117,7 +117,14 @@ All in PRESETS & COT → **Pura Director** (pick a Pura engine first).
 - **Costs.** The top of the panel shows what Pura's text costs with your settings; each extra and
   randomiser shows its own cost.
 - **Trackers stay in their cards.** If the model writes a tracker (an NPC sheet, a scene line) or a
-  ((OOC)) note in the middle of the story, VCRP moves it into the block card for you.
+  ((OOC)) note in the middle of the story, VCRP moves it into the block card for you. A reply that
+  is *only* an OOC note (the model asking you something) keeps it in the story, and no blocks are
+  asked for it.
+- **With the newer features (10.0.0-vcrp.27).** The helper can write Pura's trackers (it gets
+  Pura's rules for them); Level-Up and Skill-Check Choices are never "missing"; hiding old messages
+  keeps their trackers (an open event stays pending); Story Memory dates chapters from Pura's Time
+  and Scene; the blocks editor shows the carried trackers too (to end one, mark it RESOLVED,
+  CLEARED and so on in its entry: a line deleted there comes back from where it was last written).
 
 ---
 

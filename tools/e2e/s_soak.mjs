@@ -16,7 +16,7 @@ export default async function ({ rig, R, log, args }) {
     const STEPS = Math.max(5, Number(args[0]) || 40);
     let seed = (Number(args[1]) || 1) >>> 0;
     const helperOn = args[2] !== "nohelper";
-    const ENGINES = { "v10-core": "cot-v10-ukiyo-english", "v11-voice-megumin": "cot-v11-voice-english", "pura-adapted": "cot-v10-ukiyo-english" };
+    const ENGINES = { "v10-core": "cot-v10-ukiyo-english", "v11-voice-megumin": "cot-v11-voice-english", "pura-adapted": "cot-v10-ukiyo-english", "pura-original": "cot-v10-ukiyo-english" };
     const engine = ENGINES[args[3]] ? args[3] : "v10-core";
     const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
     const int = (a, b) => a + Math.floor(rnd() * (b - a + 1));

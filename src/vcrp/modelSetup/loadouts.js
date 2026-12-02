@@ -37,7 +37,8 @@ export const SETTINGS = [
         // Comes after "mode" in a loadout's settings, so it caps the thinking of the engine just picked.
         key: "thinkingCap", label: "Thinking Cap", tab: "PRESETS & COT",
         desc: "Keeps the custom thinking to a few short lines, for a model that thinks too long. Works only with Chain of Thought on.",
-        read: p => isThinkingCap(p.model),
+        // A Pura engine has no thinking script to cap: a cap left picked is not one there.
+        read: p => !/^pura-/.test(String(p.mode || "")) && isThinkingCap(p.model),
         write: (p, on) => setCap(p, on),
     },
     {
@@ -106,6 +107,8 @@ export function pickEngine(p, id) {
     p.mode = id;
     const cot = meguminCotForMode(id, "english");
     if (cot) p.model = cot;
+    // An engine with no thinking script of its own (Pura's) keeps the one picked, cap and all,
+    // for the next engine: the Thinking Cap row and the tabs read no cap on Pura.
     if (wasCapped) setCap(p, true);
     const engine = [...(hardcodedLogic.modes || [])].find(m => m.id === id) || { id };
     const styleId = lockedStyleIdFor(engine);

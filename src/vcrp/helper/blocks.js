@@ -20,14 +20,16 @@ import { getContext, saveChat, updateMessageBlock, substituteParams } from "../.
 import { meguminActiveDataIdentity } from "../../core/keys.js";
 import { setActiveHelperBlocks, TASK_MARKERS } from "../../core/activeRequests.js";
 import { buildBlocksEnvelope } from "../../features/blocks/registry.js";
+import { puraBlockRules, PURA_RULES_INTRO_HELPER } from "../../features/blocks/puraBlocks.js";
 import { buildBaseDict } from "../../engine/buildBaseDict.js";
 import { meguminCleanChatHistoryText } from "../../engine/chatText.js";
-import { activeBlocksState, carriedTrackerNote } from "../blockHistory.js";
+import { activeBlocksState, carriedTrackerNote, withoutCarriedTrackers } from "../blockHistory.js";
 import { knownNamesBlock } from "../scene.js";
 import { blankReplyKind } from "../blankReply.js";
+import { outOfCharacterOnly } from "../storyReplies.js";
 import { envelopeIn, withRepairedBlocks, runBlockFollowUps } from "../blockRepair.js";
 import { helperRoutesBlocks } from "./settings.js";
-import { helperRoutedIdSet } from "./routes.js";
+import { helperRoutedIdSet, helperRoutedBlocks } from "./routes.js";
 import { runHelperJob } from "./index.js";
 import { warnHelper, answerKind } from "./notice.js";
 
@@ -51,11 +53,14 @@ const sub = t => { try { return substituteParams(t); } catch (e) { return t; } }
  */
 export function helperStateNote() {
     const parts = [];
-    let state = "";
-    try { state = activeBlocksState(); } catch (e) { state = ""; }
-    if (state) parts.push(`The story's notes as they stood at the end of your last reply, kept up after each reply by an editor. Read them for what is true now; write only the blocks asked for above, if any, from where they stood.\n${state}`);
     let carried = "";
     try { carried = carriedTrackerNote(); } catch (e) { carried = ""; }
+    // The trackers that carry their state are in their own section, newest of each from the
+    // whole chat: last reply's copy is not listed with the notes too (sent once).
+    let state = "";
+    try { state = activeBlocksState(); } catch (e) { state = ""; }
+    if (state && carried) state = withoutCarriedTrackers(state);
+    if (state) parts.push(`The story's notes as they stood at the end of your last reply, kept up after each reply by an editor. Read them for what is true now; write only the blocks asked for above, if any, from where they stood.\n${state}`);
     if (carried) parts.push(carried);
     return parts.join("\n\n");
 }
@@ -105,16 +110,21 @@ export function buildHelperBlocksPrompt(index) {
     let known = "";
     try { known = knownNamesBlock(); } catch (e) { known = ""; }
     if (known) parts.push(known);
-    let state = "";
-    try { state = activeBlocksState(); } catch (e) { state = ""; }
-    if (state) parts.push(`<Previous_Blocks>\nThe blocks as they stood before the latest exchange. Write the new blocks from there: carry forward whatever the exchange does not change.\n${state}\n</Previous_Blocks>`);
     let carried = "";
     try { carried = carriedTrackerNote(); } catch (e) { carried = ""; }
+    let state = "";
+    try { state = activeBlocksState(); } catch (e) { state = ""; }
+    if (state && carried) state = withoutCarriedTrackers(state);   // they come once, in their own section
+    if (state) parts.push(`<Previous_Blocks>\nThe blocks as they stood before the latest exchange. Write the new blocks from there: carry forward whatever the exchange does not change.\n${state}\n</Previous_Blocks>`);
     if (carried) parts.push(carried);
     const earlier = earlierText(index);
     if (earlier) parts.push(`<Earlier_Story>\n${earlier}\n</Earlier_Story>`);
     parts.push(`<Latest_Exchange>\n${exchangeText(index, msg.mes)}\n</Latest_Exchange>`);
-    parts.push(`# Task\nWrite these blocks for the moment the latest exchange ends on, following the instructions inside each one.\n\n${envelope}`);
+    // Pura's trackers the helper writes come with Pura's own rules for them (the story model
+    // is no longer sent those: buildBaseDict.js).
+    let rules = "";
+    try { rules = puraBlockRules(helperRoutedBlocks(), { intro: PURA_RULES_INTRO_HELPER }); } catch (e) { rules = ""; }
+    parts.push(`# Task\nWrite these blocks for the moment the latest exchange ends on, following the instructions inside each one.\n\n${envelope}${rules}`);
     return { system: sub(HELPER_BLOCKS_SYSTEM), user: sub(parts.join("\n\n")), index };
 }
 
@@ -204,6 +214,7 @@ export function vcrpHelperBlocksOnReply(messageId, type) {
     if (type === "swipe" && msg.extra) delete msg.extra.vcrp_helper_blocks;
     if (msg.extra && msg.extra.vcrp_helper_blocks) return;
     if (blankReplyKind(msg.mes)) return;
+    if (outOfCharacterOnly(msg.mes)) return;   // a question back or a refusal is not a turn of the story
     if (!helperRoutedIdSet().size) return;
     const identity = meguminActiveDataIdentity();
     setTimeout(async () => {

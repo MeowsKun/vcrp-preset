@@ -19,6 +19,7 @@
 
 import { localProfile } from "../core/state.js";
 import { saveProfileToMemory } from "../core/profile.js";
+import { fireRefreshHook, REFRESH } from "../core/refreshHooks.js";
 import { escapeHtmlAttr } from "../utils/html.js";
 import { isPuraEngine } from "../core/engines.js";
 import { activeEngine } from "../engine/meguminOriginal.js";
@@ -165,6 +166,7 @@ function wire(card, doc) {
         if (!localProfile.pura || typeof localProfile.pura !== "object") localProfile.pura = {};
         localProfile.pura.randomisers = next;
         saveProfileToMemory();
+        fireRefreshHook(REFRESH.TOKEN_COUNT);   // the prompt's size changed, as from the Pura panel
         redraw();
     }));
 }

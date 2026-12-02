@@ -21,6 +21,14 @@ const LOOKBACK = 1500;   // characters searched back for the last full sentence
 // Where a sentence may end: a terminator, then any closing quotes, brackets, emphasis and tags.
 const ENDING = /[.!?…—–](?:["'”’)\]*_~]|<\/[a-z]+>)*/gi;
 
+// Pura's tracker entries that close ([CHOICES] … [/CHOICES], [NPC:MAJOR|…] … [/NPC]): an
+// opener and its close, per family (features/blocks/puraBlocks.js).
+const PURA_ENTRIES = [
+    ...["CHOICES", "DIRECTIONS", "METER", "SCENE", "TIME", "EVENT", "ACH", "REP", "ITEM", "STATUS", "SECRET", "PARALLEL", "WORLD", "USER_STATS", "LEVEL_UP"]
+        .map(f => [new RegExp(`\\[${f}(?:\\|[^\\]\\n]*)?\\]`, "g"), new RegExp(`\\[\\/${f}\\]`, "g")]),
+    [/\[NPC:(?:MAJOR|SUPPORT|MINOR|UP)(?:\|[^\]\n]*)?\]/g, /\[\/NPC\]/g],
+];
+
 /**
  * The reply as it should stay, when it was cut: { text, where } with where "story" (trimmed),
  * "thinking" or "blocks" (left as is), or null when it ends cleanly.
@@ -40,10 +48,15 @@ export function cutReply(text) {
     for (const t of new Set([...tail.matchAll(/<([A-Z][A-Za-z_]+)\b[^>]*>/g)].map(x => x[1]))) {
         if (count(new RegExp(`<${t}\\b[^>]*>`, "g")) > count(new RegExp(`<\\/${t}\\s*>`, "g"))) return { text: s, where: "blocks" };
     }
+    // The same for a Pura tracker written in the story's own text ([CHOICES] … [/CHOICES]):
+    // trimmed, half of it would be filed as the tracker (pura/tidy.js). The quick NPC entries
+    // ([NPC:REF|…], [NPC:REL|…]) may go without their close, so only the sheets count.
+    for (const [open, close] of PURA_ENTRIES) if (count(open) > count(close)) return { text: s, where: "blocks" };
     const body = tail.replace(/\s+$/, "");
     if (!body) return null;
-    // Ends cleanly: a terminator (with its closers), or a closed block or tag at the very end.
-    if (/[.!?…—–](?:["'”’)\]*_~]|<\/[a-z]+>)*$/i.test(body) || /<\/[A-Za-z_]+\s*>$/.test(body)) return null;
+    // Ends cleanly: a terminator (with its closers), a closed block or tag at the very end, a
+    // Pura tracker's close ([/CHOICES]) or an out-of-character note's (( … )).
+    if (/[.!?…—–](?:["'”’)\]*_~]|<\/[a-z]+>)*$/i.test(body) || /<\/[A-Za-z_]+\s*>$/.test(body) || /\[\/[A-Z_]+\]$/.test(body) || /\)\)$/.test(body)) return null;
     let last = -1;
     const from = Math.max(0, body.length - LOOKBACK);
     ENDING.lastIndex = from;

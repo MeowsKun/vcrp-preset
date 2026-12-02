@@ -379,7 +379,9 @@ export function renderCoreAndCot(c) {
 
         secCot.append(`<div class="wstyle-section-head purple"><i class="fa-solid fa-gauge-high"></i> Thinking Effort</div>`);
         // A Thinking Cap sets its own length: no word count goes with it (buildBaseDict.js).
-        if (isThinkingCap(localProfile.model)) {
+        // A Pura engine sends no CoT script, so a cap left picked does nothing there and the
+        // Thinking length caps Pura's own thinking.
+        if (isThinkingCap(localProfile.model) && !isPuraEngine(activeEng)) {
             secCot.append(`<div class="set-desc" id="ps_effort_cap_note" style="margin:-6px 0 10px;"><i class="fa-solid fa-circle-info"></i> Not sent with the Thinking Cap you picked: a cap sets its own length. It still applies when you pick a thinking without a cap.</div>`);
         }
         const effortGrid = $(`<div class="mtab-card-grid" style="margin-bottom: 24px; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));"></div>`);

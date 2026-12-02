@@ -19,7 +19,7 @@ import { V11_ADAPTED_STYLE_LEADS } from "../../data/modes/v11Adapted.js";
 import { previousBlocksNote } from "../vcrp/blockHistory.js";
 import { helperRoutedIdSet } from "../vcrp/helper/routes.js";
 import { helperStateNote } from "../vcrp/helper/blocks.js";
-import { notebookCraft, worldHidesSecrets, stripWorldSecrets } from "../vcrp/notebook/index.js";
+import { notebookCraft, worldHidesSecrets, stripWorldSecrets, notebookOn } from "../vcrp/notebook/index.js";
 import { castMemoryNote } from "../vcrp/castMemory.js";
 import { knownNamesBlock, npcsInScene } from "../vcrp/scene.js";
 import { pushActiveNpcImage, clearActiveNpcImages, activeBlockRepair } from "../core/activeRequests.js";
@@ -667,8 +667,12 @@ export function buildBaseDict(isTokenCount = false, { dryRun = false } = {}) {
     // <New_NPC> slot could never appear in the envelope no matter what the bank
     // was doing. Anything that populates a tag a block reads must run before
     // this line.
-    // The full rules of the Pura trackers in the stack, cached at the end of Main 2.
-    dict["[[block_rules]]"] = puraBlockRules(meguminActiveBlocks());
+    // VCRP: the blocks the helper model writes after the reply (vcrp/helper/blocks.js) are not
+    // asked of the story model; it reads where they stood instead.
+    const routed = helperRoutedIdSet();
+    // The full rules of the Pura trackers in the stack, cached at the end of Main 2: those the
+    // story model writes. The helper's are in the helper's own prompt (vcrp/helper/blocks.js).
+    dict["[[block_rules]]"] = puraBlockRules(meguminActiveBlocks().filter(b => b && !routed.has(b.id)));
     // VCRP: the Author's Notebook's craft (fixed text, cached): V11's own [[notebook]] slot, or
     // with the block rules in a preset without one (injection.js). Empty while it is off, and
     // with V11, whose own text carries it.
@@ -676,9 +680,6 @@ export function buildBaseDict(isTokenCount = false, { dryRun = false } = {}) {
     // VCRP: while the Author's Notebook keeps the hidden things, World State is not asked for each
     // character's Secret or for planted Seeds, unless the reader keeps them (Notebook tab; Megumin V11).
     if (dict["[[infoblock]]"] && worldHidesSecrets()) dict["[[infoblock]]"] = stripWorldSecrets(dict["[[infoblock]]"]);
-    // VCRP: the blocks the helper model writes after the reply (vcrp/helper/blocks.js) are not
-    // asked of the story model; it reads where they stood instead.
-    const routed = helperRoutedIdSet();
     const envelope = buildBlocksEnvelope(dict, routed.size ? { skip: routed } : {});
     dict["[[blocks]]"] = envelope;
     // VCRP: the scene list opens the section (Megumin V11): the final check asks for it so.
@@ -702,7 +703,15 @@ export function buildBaseDict(isTokenCount = false, { dryRun = false } = {}) {
     // has one (<Scene> first, when the scene list opens it): a story reply, or the second call
     // for a reply's missing blocks (which keeps the block instructions). Continue and
     // Impersonate drop the blocks (generation.js).
-    const blocksSent = Boolean(envelope) && (genKind === "reply" || (genKind === "quiet" && !!activeBlockRepair));
+    // Not when every block left to the story model is one of Pura's trackers written only on
+    // some turns (when something changes or applies: `someTurns`), with no Author's Notebook
+    // to write: the reply may rightly have no <Blocks> section at all. The slots and a reply's
+    // own note do not decide it either way.
+    const storyBlocks = meguminActiveBlocks().filter(b => b && b.tag && !routed.has(b.id) && !b.slot && !b.transient);
+    let notebook = false;
+    try { notebook = notebookOn(); } catch (e) { notebook = false; }
+    const blocksDue = notebook || !storyBlocks.length || !storyBlocks.every(b => b.group === "pura" && b.someTurns);
+    const blocksSent = Boolean(envelope) && blocksDue && (genKind === "reply" || (genKind === "quiet" && !!activeBlockRepair));
     applyMeguminV11Reminder(dict, activeEngine, { gen: genKind, blocks: blocksSent ? (sceneFirst ? "scene" : true) : false });
 
     return dict;

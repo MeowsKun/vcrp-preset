@@ -1067,6 +1067,21 @@ for (const view of ["landing", "editor"]) {
     check(p.model === "cot-v11-voice-cap-english", `the Thinking Cap card does not pick it: ${p.model}`);
     check(box.find("#ps_effort_cap_note").length === 1, "no note that Thinking Effort is not sent with a Thinking Cap");
     check(box.text().includes("Thinking Effort") && !box.text().includes("Gemini Thinking Override"), "the Gemini Thinking Override is gone from the Reasoning section");
+    // On a Pura engine a cap left picked does nothing, and the Thinking length caps Pura's own
+    // thinking: the note would say the opposite (10.0.0-vcrp.27).
+    const capKeep = { mode: p.mode, model: p.model };
+    p.mode = "pura-original";
+    switchTab(tabsUI.findIndex(t => t.title === "PRESETS & COT")); await tick();
+    check(box.find("#ps_effort_cap_note").length === 0, "a Pura engine is told its Thinking Effort is not sent while a cap is left picked");
+    // Model Setup: the rows that do nothing with a Pura engine say so.
+    switchTab(tabsUI.findIndex(t => t.title === "Model Setup")); await tick();
+    // The loadout's Engine row set to Pura Original before using it (a draft).
+    const engineSel = box.find(".vcrp-msx-row-control select").filter((i, el) => [...el.options].some(o => o.value === "pura-original")).first();
+    engineSel.val("pura-original").trigger("change"); await tick();
+    const pnotes = box.find(".vcrp-msx-pura-note").map((i, el) => el.textContent).get().join(" | ");
+    check(/Pura has no thinking script to cap/.test(pnotes) && /Not used by Pura Original/.test(pnotes), `Model Setup does not say which rows Pura ignores: ${pnotes}`);
+    Object.assign(p, capKeep);
+    switchTab(tabsUI.findIndex(t => t.title === "PRESETS & COT")); await tick();
 
     // The Notebook's panel: forced on with V11; for another engine, a switch; the live truths
     // behind a spoiler, edited and saved with the chat.

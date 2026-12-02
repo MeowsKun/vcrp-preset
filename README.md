@@ -1038,6 +1038,30 @@ Immersive HTML add-on and Pura's HTML objects. Under Pura Original, the Memory t
 sets Pura's own length, and Thinking length caps Pura's `<think>` block. Dev Mode does not copy a Pura
 engine: its text is built from the Pura Director panel.
 
+**With the features built since (10.0.0-vcrp.27).** Both engines were swept against everything
+added after them, and Pura's own text is unchanged by it:
+
+- With the **helper** writing the blocks, the Pura trackers it writes come with Pura's rules for
+  them in the helper's prompt, and the story model's cached rules list only the trackers it still
+  writes. A carried tracker is handed to either model once, not again with last turn's blocks.
+- **Level-Up** and **Skill-Check Choices** are written on some turns only: a reply without them is
+  not asked for them in a second call. An answer that is only an out-of-character note (a question
+  back, a refusal) keeps it in the story, and no blocks are asked for it. The final check asks for
+  the `<Blocks>` section only when a block must be written that turn.
+- A sheet or an update the model drafts in its **thinking** is not filed in the NPC Bank, and a tier
+  upgrade for someone already there goes through the path that keeps its history (undo, a swipe's
+  rewind).
+- Replies you **hide** still carry their trackers: an event opened in one stays pending. Story
+  Memory's **chapter dates** and the **continuity check** read Pura's Time and Scene when there is
+  no World State, and the **blocks editor** shows the carried trackers in boxes of their own.
+- The styles and scripts of Pura's **HTML objects** never reach a summary, an audit or the helper.
+- **Setup Check** no longer reports a CoT prefill Pura never sends, and **Model Setup** says which of
+  its rows Pura does not use. With Pura Original's "{{user}} is the director", Focus flags lines
+  written for you.
+
+There is no newer Pura release to take in: the author's page lists 16.0 (27 September 2026), and
+its files are byte for byte the ones in `tools/upstream/pura/` (checked 2 December 2026).
+
 Both engines and the trackers are generated from Pura's own preset file by
 `node tools/gen_pura.mjs` (the upstream files are in `tools/upstream/pura/`). The only text
 changed is for the cache (the skill-check roll moves out of the cached rules), the sentences that

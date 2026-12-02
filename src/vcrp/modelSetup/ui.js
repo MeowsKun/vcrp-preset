@@ -175,6 +175,13 @@ function settingRow(s, l, isChanged, draft, ctx, rerender) {
         <button type="button" class="ps-modern-btn vcrp-msx-open" title="Open ${esc(s.tab)}"><i class="fa-solid fa-arrow-up-right-from-square"></i> ${esc(s.tab)}</button>
     </div>`);
     $row.find(".vcrp-msx-open").on("click", () => openTab(s.tab));
+    // With a Pura engine (the one this loadout would set, or the one in use), some rows do nothing.
+    const engine = String((draft && draft.mode) || localProfile.mode || "");
+    const puraNote = !/^pura-/.test(engine) ? ""
+        : s.key === "thinkingCap" ? "Not used with a Pura engine: Pura has no thinking script to cap (the Thinking length caps its thinking)."
+            : s.key === "length" && engine === "pura-original" ? "Not used by Pura Original: it sets its own length (Pura panel). Pura Adapted takes it."
+                : "";
+    if (puraNote) $row.find(".vcrp-msx-row-label").append(`<div class="set-desc vcrp-msx-pura-note"><i class="fa-solid fa-clapperboard"></i> ${esc(puraNote)}</div>`);
     const set = draft
         ? v => { draft[s.key] = v; rerender(); }
         : v => {

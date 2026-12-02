@@ -15,6 +15,7 @@
 import { getContext } from "../st.js";
 import { localProfile } from "../core/state.js";
 import { vcrpWithoutSwipedReply, vcrpGenerationKind } from "./generation.js";
+import { isStoryReply } from "./storyReplies.js";
 import { meguminActiveBlocks, MEGUMIN_BLOCK_REGISTRY } from "../features/blocks/registry.js";
 import { puraEntries } from "../features/blocks/puraBlocks.js";
 import { puraTidyBlocks, puraTidyText } from "./pura/tidy.js";
@@ -227,10 +228,7 @@ export function previousBlocksNote() {
     let state = onlyActive(info.state);
     // The trackers that carry their state are in their own section below, newest of each
     // from the whole chat; listing last turn's copy too would send them twice.
-    if (state && carried) {
-        for (const b of carriedBlocks()) state = state.replace(new RegExp(`\\s*<${b.tag}\\b[^>]*>[\\s\\S]*?<\\/${b.tag}\\s*>`, "gi"), "");
-        if (!/<Blocks\b[^>]*>\s*<\w/i.test(state)) state = "";
-    }
+    if (state && carried) state = withoutCarriedTrackers(state);
     const parts = [];
     const head = !info.whole ? "The blocks as your recent replies last wrote each one whole (none of them closed all of its blocks)."
         : info.back ? "The blocks as they stood at the end of an earlier reply (your last reply did not write them whole)."
@@ -255,12 +253,26 @@ const NAMES_LIMIT = 40;
 
 const carriedBlocks = () => meguminActiveBlocks().filter(b => b && b.carry && b.tag && b.markers);
 
+/**
+ * `state` (a <Blocks> section) without the trackers that carry their state: they travel in
+ * their own section (carriedTrackerNote), newest of each from the whole chat. "" when nothing
+ * else is left.
+ */
+export function withoutCarriedTrackers(state) {
+    let s = String(state || "");
+    for (const b of carriedBlocks()) s = s.replace(new RegExp(`\\s*<${b.tag}\\b[^>]*>[\\s\\S]*?<\\/${b.tag}\\s*>`, "gi"), "");
+    return /<Blocks\b[^>]*>\s*<\w/i.test(s) ? s : "";
+}
+
 /** The newest entries that still hold, per carrying block: [{ block, entries, names }]. */
 export function carriedTrackerState() {
     const blocks = carriedBlocks();
     if (!blocks.length) return [];
     let chat = [];
-    try { chat = vcrpWithoutSwipedReply(((getContext() || {}).chat || []).filter(m => !m.is_system)); } catch (e) { return []; }
+    // Replies hidden since (/hide) still hold the story's state: an event opened in one, a
+    // sheet written there, is still pending or on file (storyReplies.js). A real system message
+    // is not a reply.
+    try { chat = vcrpWithoutSwipedReply(((getContext() || {}).chat || []).filter(m => m && (m.is_user || isStoryReply(m)))); } catch (e) { return []; }
     const replies = chat.filter(m => !m.is_user && typeof m.mes === "string" && m.mes.includes("<Pura_"));
     return blocks.map(block => {
         const c = block.carry;

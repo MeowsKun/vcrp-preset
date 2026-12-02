@@ -9,6 +9,8 @@ export default async function ({ rig, R, log }) {
     const base = "/scripts/extensions/third-party/vcrp-preset/";
     const str = m => (typeof m.content === "string" ? m.content : JSON.stringify(m.content));
     const problems = [];
+    // A scenario run before on the same rig (the soak) may have left its answer to background calls.
+    rig.mock.aside = null;
     const expect = (ok, what) => { log(`   ${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) problems.push(what); };
     const STORY = "Seraphina kneels beside the bed of moss and presses a cool cloth to his brow. <font color=\"#a855f7\" title=\"Seraphina\">\"Easy now. The forest has you.\"</font>";
 
@@ -156,7 +158,7 @@ export default async function ({ rig, R, log }) {
     const box = await thinkingBox();
     log(`   SillyTavern's Thinking box for it: ${JSON.stringify(box)}`);
     expect(box.text === "She is tending him; keep her gentle and brief." && box.drawn === nativeBox.drawn && box.state === nativeBox.state && box.hasContent === nativeBox.hasContent, "and SillyTavern's own Thinking box holds it, drawn as it draws a model's reasoning that came the usual way");
-    expect(m.mes === STORY && f.line === null, "the reply's text is as it came, and Setup Check has nothing to say");
+    expect(m.mes === STORY && f.line === null, `the reply's text is as it came, and Setup Check has nothing to say${m.mes === STORY ? "" : ` (the text: ${JSON.stringify(String(m.mes).slice(0, 240))})`}${f.line === null ? "" : ` (Setup Check: ${f.line})`}`);
     const saved = await rig.page.eval(async () => {
         const c = window.SillyTavern.getContext();
         await c.saveChat();

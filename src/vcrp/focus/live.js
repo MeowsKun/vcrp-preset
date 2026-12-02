@@ -263,8 +263,10 @@ export function writesForUser() {
     let engine = null;
     try { engine = activeEngine(); } catch (e) { engine = null; }
     if (isCoWriterEngine(engine)) return true;
+    // Pura Original writes {{user}} only when told to ("write"); as the director, {{user}} is
+    // never written either.
     if (isPuraEngine(engine) && puraVariant(engine) === "original") {
-        try { return puraSettings().userControl !== "dont"; } catch (e) { return false; }
+        try { return puraSettings().userControl === "write"; } catch (e) { return false; }
     }
     return false;
 }

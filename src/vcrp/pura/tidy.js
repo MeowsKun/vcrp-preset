@@ -167,7 +167,16 @@ export function puraTidyText(text, { blocks = [], notes = false } = {}) {
     // Whole tags first, so the entries inside one are not taken twice.
     for (const tag of tags) sweep(tag, s => tagSpans(s, tag));
     for (const b of blocks) sweep(b.tag, s => strayEntries(s, b));
-    if (notes) sweep(PURA_NOTES_BLOCK.tag, oocSpans);
+    if (notes) {
+        const before = { pre, post, had: found.get(PURA_NOTES_BLOCK.tag) };
+        sweep(PURA_NOTES_BLOCK.tag, oocSpans);
+        // A reply that is nothing but an out-of-character note (a question back, a refusal)
+        // has that note for its answer: it stays where the reader reads it.
+        if (!tidyProse(pre).trim() && !tidyProse(post).trim()) {
+            ({ pre, post } = before);
+            if (before.had) found.set(PURA_NOTES_BLOCK.tag, before.had); else found.delete(PURA_NOTES_BLOCK.tag);
+        }
+    }
     if (!found.size) return none;
 
     const moved = {};
